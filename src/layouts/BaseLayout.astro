@@ -5,8 +5,9 @@ import {
   SITE_FAVICON,
   SITE_LANGUAGE,
   SITE_THEME,
+  BANNER_DEFAULT_MODE,
+  SITE_LAYOUT,
   umamiConfig,
-  SITE_PAGES,
 } from "@config";
 import { ClientRouter } from "astro:transitions";
 import ElementCrossing from "astro-vtbot/components/ElementCrossing.astro";
@@ -17,6 +18,7 @@ import Footer from "@components/Footer.astro";
 import Navbar from "@components/Navbar.astro";
 import Banner from "@components/Banner.astro";
 import MobileTOC from "@components/widgets/MobileTOC.astro";
+import FloatingTOC from "@components/widgets/FloatingTOC.astro";
 import GlobalAudio from "@components/widgets/GlobalAudio.astro";
 import Analytics from '@vercel/analytics/astro';
 import '../styles/feat-player.css';
@@ -28,24 +30,29 @@ const {
   headings = [],
   showTOC = false,
   isIndexed = true,
-  isPostPage = false,
   showSidebar = true,
   showBanner = true,
+  needsKatex = false,
+  isPostPage = false,
 } = Astro.props;
 
-// 根据当前路径从配置中获取 Banner 内容
-const currentPath = Astro.url.pathname.replace("/", "") || "home";
-const pageConfig = SITE_PAGES?.[currentPath];
-const bannerTitle = pageConfig?.title || title || "";
-const bannerSubtitle = pageConfig?.subtitle || "";
+// 服务端先按配置的默认模式渲染（system 无法在服务端判断，先 light，head 脚本会纠正）
+const defaultIsDark = SITE_THEME.default === "dark";
+const defaultThemeName = defaultIsDark ? SITE_THEME.dark : SITE_THEME.light;
+
 ---
 
 <!doctype html>
 <html
   lang={SITE_LANGUAGE}
   style="background-color: var(--custom-page-bg)"
-  data-theme={SITE_THEME.light}
-  data-theme-type="light"
+  data-theme={defaultThemeName}
+  data-theme-type={defaultIsDark ? "dark" : "light"}
+  data-banner-mode={BANNER_DEFAULT_MODE}
+  data-navbar={SITE_LAYOUT.navbar}
+  data-posts={SITE_LAYOUT.posts}
+  data-autohide={String(SITE_LAYOUT.autohide)}
+  data-rail-side={SITE_LAYOUT.railSide}
 >
   <head>
     <ClientRouter />
@@ -56,6 +63,7 @@ const bannerSubtitle = pageConfig?.subtitle || "";
       description={SITE_DESCRIPTION}
       favicon={SITE_FAVICON}
       image={image}
+      needsKatex={needsKatex}
     />
     <title>{`${title} - ${SITE_TAB}`}</title>
 
@@ -73,88 +81,127 @@ const bannerSubtitle = pageConfig?.subtitle || "";
     {
       umamiConfig.enable && (
         <script is:inline defer src="/js/umami-share.js"></script>
+        <script define:vars={{ umamiConfig }} is:inline>
+          // 文章卡阅读量：全局一份，遍历页面所有卡片
+          window.postStatsCache = window.postStatsCache || {};
+          async function loadPostStats() {
+            const els = document.querySelectorAll('[id^="page-views-"]');
+            if (!els.length) return;
+            let tries = 0;
+            while (typeof window.fetchUmamiStats !== "function" && tries++ < 100) {
+              await new Promise((r) => setTimeout(r, 100));
+            }
+            if (typeof window.fetchUmamiStats !== "function") return;
+            for (const el of els) {
+              const slug = el.id.replace("page-views-", "").replace(/-(mobile|desktop)$/, "");
+              try {
+                let stats = window.postStatsCache[slug];
+                if (!stats) {
+                  const d = await window.fetchUmamiStats(umamiConfig.baseUrl, umamiConfig.shareId, {
+                    timezone: umamiConfig.timezone,
+                    path: "/blog/" + slug,
+                  });
+                  stats = {
+                    pageViews: (typeof d.pageviews === "object" ? d.pageviews.value : d.pageviews) || 0,
+                    visits: (typeof d.visitors === "object" ? d.visitors.value : d.visitors) || 0,
+                  };
+                  window.postStatsCache[slug] = stats;
+                }
+                el.textContent = stats.pageViews + " 次";
+                const vEl = document.getElementById("page-visitors-" + slug + "-mobile");
+                if (vEl) vEl.textContent = stats.visits + " 人";
+              } catch {}
+            }
+          }
+          if (!window.__ryuchanPostStatsBound) {
+            window.__ryuchanPostStatsBound = true;
+            document.addEventListener("astro:page-load", loadPostStats);
+          }
+        </script>
       )
     }
 
-    <!-- Microsoft Clarity -->
-    <script type="text/javascript" is:inline>
-      (function (c, l, a, r, i, t, y) {
-        c[a] =
-          c[a] ||
-          function () {
-            (c[a].q = c[a].q || []).push(arguments);
-          };
-        t = l.createElement(r);
-        t.async = 1;
-        t.src = "https://www.clarity.ms/tag/" + i;
-        y = l.getElementsByTagName(r)[0];
-        y.parentNode.insertBefore(t, y);
-      })(window, document, "clarity", "script", "skz108rus8");
-    </script>
 
     <!-- 主题管理脚本 -->
-    <script define:vars={{ SITE_THEME }} is:inline>
+    <script define:vars={{ SITE_THEME, BANNER_DEFAULT_MODE, SITE_LAYOUT }} is:inline>
       (function () {
+        window.__SITE_LAYOUT = SITE_LAYOUT;
+        window.__SITE_THEME = SITE_THEME;
+        // 布局：访客切换过以其选择为准，否则用配置默认（不写入 localStorage）
+        try {
+          const storedLayout = JSON.parse(localStorage.getItem("ryuchan-layout") || "{}");
+          const el = document.documentElement;
+          if (["top", "rail", "dock"].includes(storedLayout.navbar)) el.setAttribute("data-navbar", storedLayout.navbar);
+          if (["list", "grid", "magazine", "magazine-list"].includes(storedLayout.posts)) el.setAttribute("data-posts", storedLayout.posts);
+          if (typeof storedLayout.autohide === "boolean") el.setAttribute("data-autohide", String(storedLayout.autohide));
+          if (["left", "right"].includes(storedLayout.railSide)) el.setAttribute("data-rail-side", storedLayout.railSide);
+        } catch {}
         const storedTheme = localStorage.getItem("theme");
-        const storedBannerMode = localStorage.getItem("banner-mode") || "normal";
-        const prefersDark = window.matchMedia(
-          "(prefers-color-scheme: dark)",
-        ).matches;
-        
+        const storedBannerMode = localStorage.getItem("banner-mode") || BANNER_DEFAULT_MODE;
+
+        // 访客手动切换过以其选择为准；否则用配置的默认模式（不写入 localStorage，
+        // 这样站长改默认后，未手动切换的访客能跟随新默认）
         let theme;
         if (storedTheme) {
           theme = storedTheme;
+        } else if (SITE_THEME.default === "dark") {
+          theme = SITE_THEME.dark;
+        } else if (SITE_THEME.default === "system") {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? SITE_THEME.dark
+            : SITE_THEME.light;
         } else {
           theme = SITE_THEME.light;
-          localStorage.setItem("theme", theme);
         }
         document.documentElement.setAttribute("data-theme", theme);
         document.documentElement.setAttribute("data-banner-mode", storedBannerMode);
-        
+
         const isDark = theme === SITE_THEME.dark || ['dark', 'synthwave', 'halloween', 'forest', 'black', 'luxury', 'dracula', 'business', 'night', 'coffee'].includes(theme);
         const themeType = isDark ? "dark" : "light";
         document.documentElement.setAttribute("data-theme-type", themeType);
-        window
+        if (!window.__ryuchanSystemThemeBound) {
+          window.__ryuchanSystemThemeBound = true;
+          window
           .matchMedia("(prefers-color-scheme: dark)")
           .addEventListener("change", (e) => {
-            if (!localStorage.getItem("theme")) {
+            // 仅 system 默认且访客未手动切换时跟随系统变化
+            if (SITE_THEME.default === "system" && !localStorage.getItem("theme")) {
               const newTheme = e.matches ? SITE_THEME.dark : SITE_THEME.light;
               document.documentElement.setAttribute("data-theme", newTheme);
-              const newThemeType = e.matches ? "dark" : "light";
               document.documentElement.setAttribute(
                 "data-theme-type",
-                newThemeType,
+                e.matches ? "dark" : "light",
               );
-              localStorage.setItem("theme", newTheme);
             }
           });
+        }
       })();
     </script>
     <Analytics />
   </head>
 
   <!-- 移除上边距，让Banner从顶部开始 -->
-  <body
-    class="flex flex-col min-h-screen bg-[var(--banner-wave-bg)]"
-    {...isIndexed ? { "data-pagefind-body": true } : {}}
-  >
-    {showBanner && <Banner title={bannerTitle} subtitle={bannerSubtitle} />}
-    <Navbar />
-    <div class={`max-w-blog mx-auto w-full flex-grow page-content-animate ${showBanner ? 'mt-8' : 'mt-24'}`}>
+  <body class="flex flex-col min-h-screen bg-[var(--banner-wave-bg)]">
+    {showBanner && <Banner transition:persist="banner" />}
+    <Navbar transition:persist="navbar" />
+    <div class={`site-content max-w-blog mx-auto w-full flex-grow ${showBanner ? 'mt-8' : 'mt-24'}`}>
       <div
-        class={`grid grid-cols-1 ${showSidebar ? "md:grid-cols-5 lg:grid-cols-4" : ""} gap-4 px-4 pb-4 h-full`}
+        class={`layout-grid ${isPostPage ? "is-post-page" : ""} grid grid-cols-1 ${showSidebar ? "md:grid-cols-5 lg:grid-cols-4" : ""} gap-4 px-4 pb-4 h-full`}
       >
         <main
-          class={`col-span-1 ${showSidebar ? "md:col-span-4 lg:col-span-3" : "w-full"} bg-transparent order-1 md:order-2 flex flex-col gap-4`}
+          class={`layout-main col-span-1 ${showSidebar ? "md:col-span-4 lg:col-span-3" : "w-full"} bg-transparent order-1 md:order-2 flex flex-col gap-4`}
         >
-          <div class="flex-grow flex flex-col gap-4">
+          <div
+            class="flex-grow flex flex-col gap-4"
+            {...isIndexed ? { "data-pagefind-body": true } : {}}
+          >
             <slot />
           </div>
           <Footer />
         </main>
         {
           showSidebar && (
-            <aside class="col-span-1 bg-transparent order-2 md:order-1 md:top-4 hidden md:block">
+            <aside class="layout-aside col-span-1 bg-transparent order-2 md:order-1 md:top-4 hidden md:block">
               <Sidebar headings={headings} showTOC={showTOC} />
               <slot name="sidebar" />
             </aside>
@@ -165,7 +212,8 @@ const bannerSubtitle = pageConfig?.subtitle || "";
 
 
     <MobileTOC headings={headings} showTOC={showTOC} />
-    <GlobalAudio />
+    <FloatingTOC headings={headings} showTOC={showTOC} />
+    <GlobalAudio transition:persist="global-audio" />
 
     <!-- feat 播放器脚本 -->
     <script>
@@ -173,25 +221,86 @@ const bannerSubtitle = pageConfig?.subtitle || "";
     </script>
 
     <!-- 其余脚本保持不变 -->
-    <script define:vars={{ SITE_THEME }} is:inline>
+    <script define:vars={{ SITE_THEME, BANNER_DEFAULT_MODE, SITE_LAYOUT }} is:inline>
+      if (!window.__ryuchanAfterSwapBound) {
+      window.__ryuchanAfterSwapBound = true;
       document.addEventListener("astro:after-swap", () => {
+        try {
+          const storedLayout = JSON.parse(localStorage.getItem("ryuchan-layout") || "{}");
+          const el = document.documentElement;
+          el.setAttribute("data-navbar", ["top", "rail", "dock"].includes(storedLayout.navbar) ? storedLayout.navbar : SITE_LAYOUT.navbar);
+          el.setAttribute("data-posts", ["list", "grid", "magazine", "magazine-list"].includes(storedLayout.posts) ? storedLayout.posts : SITE_LAYOUT.posts);
+          el.setAttribute("data-autohide", String(typeof storedLayout.autohide === "boolean" ? storedLayout.autohide : SITE_LAYOUT.autohide));
+          el.setAttribute("data-rail-side", ["left", "right"].includes(storedLayout.railSide) ? storedLayout.railSide : SITE_LAYOUT.railSide);
+        } catch {}
         const storedTheme = localStorage.getItem("theme");
-        const storedBannerMode = localStorage.getItem("banner-mode") || "normal";
-        
-        if (storedTheme) {
-          document.documentElement.setAttribute("data-theme", storedTheme);
-          const isDark = storedTheme === SITE_THEME.dark || ['dark', 'synthwave', 'halloween', 'forest', 'black', 'luxury', 'dracula', 'business', 'night', 'coffee'].includes(storedTheme);
-          const themeType = isDark ? "dark" : "light";
-          document.documentElement.setAttribute("data-theme-type", themeType);
+        const storedBannerMode = localStorage.getItem("banner-mode") || BANNER_DEFAULT_MODE;
+
+        let theme = storedTheme;
+        if (!theme) {
+          if (SITE_THEME.default === "dark") {
+            theme = SITE_THEME.dark;
+          } else if (SITE_THEME.default === "system") {
+            theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? SITE_THEME.dark
+              : SITE_THEME.light;
+          } else {
+            theme = SITE_THEME.light;
+          }
         }
-        
+        document.documentElement.setAttribute("data-theme", theme);
+        const isDark = theme === SITE_THEME.dark || ['dark', 'synthwave', 'halloween', 'forest', 'black', 'luxury', 'dracula', 'business', 'night', 'coffee'].includes(theme);
+        const themeType = isDark ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme-type", themeType);
+
         document.documentElement.setAttribute("data-banner-mode", storedBannerMode);
       });
+      }
     </script>
 
     <script is:inline>
+      // 滚动入场动画
+      function initReveal() {
+        const els = document.querySelectorAll(".reveal:not(.revealed)");
+        if (sessionStorage.getItem("ryuchan-revealed")) {
+          els.forEach((el) => {
+            el.style.transition = "none";
+            el.classList.add("revealed");
+          });
+          return;
+        }
+        if (els.length) sessionStorage.setItem("ryuchan-revealed", "1");
+        if (!("IntersectionObserver" in window)) {
+          els.forEach((el) => el.classList.add("revealed"));
+          return;
+        }
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry, i) => {
+              if (entry.isIntersecting) {
+                entry.target.style.transitionDelay = `${Math.min(i * 60, 240)}ms`;
+                entry.target.classList.add("revealed");
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.08, rootMargin: "0px 0px -40px 0px" },
+        );
+        els.forEach((el) => io.observe(el));
+      }
+      if (!window.__ryuchanRevealBound) {
+        window.__ryuchanRevealBound = true;
+        document.addEventListener("astro:page-load", initReveal);
+      }
+    </script>
+
+    <script is:inline>
+      if (!window.__ryuchanCopyBound) {
+      window.__ryuchanCopyBound = true;
       document.addEventListener("astro:page-load", () => {
         document.querySelectorAll(".btn-copy").forEach((button) => {
+          if (button.dataset.bound) return;
+          button.dataset.bound = "1";
           button.addEventListener("click", async () => {
             const codeBlock = button.closest(".ryuchan-code");
             const code = codeBlock.querySelector("code").textContent;
@@ -202,7 +311,18 @@ const bannerSubtitle = pageConfig?.subtitle || "";
               ".ryuchan-code-toolbar-copy-success",
             );
             try {
-              await navigator.clipboard.writeText(code);
+              try {
+                await navigator.clipboard.writeText(code);
+              } catch {
+                const ta = document.createElement("textarea");
+                ta.value = code;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                ta.remove();
+              }
               copyIcon.classList.add("hidden");
               successIcon.classList.remove("hidden");
               button.classList.add("copy-success");
@@ -217,6 +337,7 @@ const bannerSubtitle = pageConfig?.subtitle || "";
           });
         });
       });
+      }
     </script>
 
     <style is:inline>
@@ -242,5 +363,8 @@ const bannerSubtitle = pageConfig?.subtitle || "";
         }
       }
     </style>
+      <script>import "@/scripts/layout-settings.js";
+      import "@/scripts/theme-toggle.js";</script>
+  <svg width="0" height="0" style="position:absolute"><filter id="dock-goo"><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur"/><feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7" result="goo"/><feComposite in="SourceGraphic" in2="goo" operator="atop"/></filter></svg>
   </body>
 </html>

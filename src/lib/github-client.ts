@@ -1,10 +1,17 @@
 'use client'
 
-import { useAuthStore } from '@/components/write/hooks/use-auth'
+import { useAuthStore } from '@/features/editor/hooks/use-auth'
 import { KJUR, KEYUTIL } from 'jsrsasign'
 import { toast } from 'sonner'
 
-export const GH_API = 'https://api.github.com'
+export interface GitHubContentItem {
+	type: 'file' | 'dir' | string
+	path: string
+	name?: string
+	content?: string
+}
+
+const GH_API = 'https://api.github.com'
 
 function handle401Error(): void {
 	if (typeof sessionStorage === 'undefined') return
@@ -20,7 +27,16 @@ function handle422Error(): void {
 }
 
 export function toBase64Utf8(input: string): string {
-	return btoa(unescape(encodeURIComponent(input)))
+	const bytes = new TextEncoder().encode(input)
+	let binary = ''
+	bytes.forEach((b) => { binary += String.fromCharCode(b) })
+	return btoa(binary)
+}
+
+export function fromBase64Utf8(base64: string): string {
+	const binary = atob(base64)
+	const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0))
+	return new TextDecoder().decode(bytes)
 }
 
 export function signAppJwt(appId: string, privateKeyPem: string): string {
@@ -203,10 +219,10 @@ export async function readTextFileFromRepo(token: string | null | undefined, own
 	if (res.status === 422) handle422Error()
 	if (res.status === 404) return null
 	if (!res.ok) throw new Error(`read file failed: ${res.status}`)
-	const data: any = await res.json()
+	const data = (await res.json()) as GitHubContentItem | GitHubContentItem[]
 	if (Array.isArray(data) || !data.content) return null
 	try {
-		return decodeURIComponent(escape(atob(data.content)))
+		return fromBase64Utf8(data.content)
 	} catch {
 		return atob(data.content)
 	}
@@ -230,7 +246,7 @@ export async function listRepoFilesRecursive(token: string | null | undefined, o
 		if (res.status === 422) handle422Error()
 		if (res.status === 404) return []
 		if (!res.ok) throw new Error(`read directory failed: ${res.status}`)
-		const data: any = await res.json()
+		const data = (await res.json()) as GitHubContentItem | GitHubContentItem[]
 		if (Array.isArray(data)) {
 			const files: string[] = []
 			for (const item of data) {

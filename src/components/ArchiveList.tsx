@@ -1,9 +1,15 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { Archive, BookOpen, Calendar, Trash2, X } from 'lucide-react';
+import { AppToaster } from '@/features/editor/components/app-toaster'
+import { confirmDialog } from '@/features/editor/components/confirm-dialog'
+import Archive from 'lucide-react/dist/esm/icons/archive';
+import BookOpen from 'lucide-react/dist/esm/icons/book-open';
+import Calendar from 'lucide-react/dist/esm/icons/calendar';
+import Trash2 from 'lucide-react/dist/esm/icons/trash-2';
+import X from 'lucide-react/dist/esm/icons/x';
 import dayjs from 'dayjs';
-import { toast, Toaster } from 'sonner';
-import { useAuthStore } from '@/components/write/hooks/use-auth';
-import { batchDeleteBlogs } from '@/components/write/services/batch-delete';
+import { toast } from 'sonner';
+import { useAuthStore } from '@/features/editor/hooks/use-auth';
+import { batchDeleteBlogs } from '@/features/editor/services/batch-delete';
 import { readFileAsText } from '@/lib/file-utils';
 
 interface Post {
@@ -93,7 +99,7 @@ export default function ArchiveList({ posts, labels, dateFormat }: ArchiveListPr
     const handleBatchDelete = async () => {
         if (selectedSlugs.size === 0) return;
 
-        if (!confirm(`确定要删除选中的 ${selectedSlugs.size} 篇文章吗？此操作不可恢复。`)) {
+        if (!(await confirmDialog({ title: `删除选中的 ${selectedSlugs.size} 篇文章？`, description: '此操作不可恢复。', confirmText: '删除', danger: true }))) {
             return;
         }
 
@@ -125,31 +131,7 @@ export default function ArchiveList({ posts, labels, dateFormat }: ArchiveListPr
 
     return (
         <>
-            <Toaster
-                richColors
-                position="top-center"
-                toastOptions={{
-                    className: 'shadow-xl rounded-2xl border-2 border-primary/20 backdrop-blur-sm',
-                    style: {
-                        fontSize: '1rem',
-                        padding: '14px 20px',
-                        zIndex: '999999',
-                        borderRadius: '12px',
-                        boxShadow: '0 10px 40px rgba(0, 0, 0, 0.15)',
-                        transition: 'all 0.3s ease-in-out',
-                    },
-                    classNames: {
-                        title: 'text-lg font-semibold tracking-tight',
-                        description: 'text-sm font-medium opacity-90',
-                        error: 'bg-error/95 text-error-content border-error/30',
-                        success: 'bg-success/95 text-success-content border-success/30',
-                        warning: 'bg-warning/95 text-warning-content border-warning/30',
-                        info: 'bg-info/95 text-info-content border-info/30',
-                    },
-                    duration: 5000,
-                    closeButton: false,
-                }}
-            />
+            <AppToaster />
             <input
                 ref={keyInputRef}
                 type='file'
@@ -211,7 +193,7 @@ export default function ArchiveList({ posts, labels, dateFormat }: ArchiveListPr
                                 <span>批量删除</span>
                             </button>
                         )}
-                        <a href="/blog" className="btn btn-outline btn-sm gap-2">
+                        <a href="/" className="btn btn-outline btn-sm gap-2">
                             <BookOpen className="w-4 h-4" />
                             <span>{labels.backToBlog}</span>
                         </a>

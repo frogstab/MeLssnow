@@ -5,7 +5,7 @@ import PostInfo from "@components/widgets/PostInfo.astro";
 import PostFilter from "@components/widgets/PostFilter.astro";
 import PostNavigation from "@components/widgets/PostNavigation.astro";
 import { type CollectionEntry, getCollection } from "astro:content";
-import dayjs from "@utils/dayjs";
+import dayjs from "@/lib/dayjs";
 import { DATE_FORMAT } from "@config";
 import MainCard from "@/components/MainCard.astro";
 import Giscus from "@components/comments/Giscus.astro";
@@ -44,11 +44,19 @@ interface Props {
 }
 
 const { blog, prevPost, nextPost } = Astro.props;
-const { Content, remarkPluginFrontmatter, headings } = await blog.render();
+const { Content, remarkPluginFrontmatter, headings: rawHeadings } =
+  await blog.render();
+// 与 rehypeDemoteH1 的智能偏移保持一致：正文 # 起手时目录层级整体 +1，
+// 使目录缩进与渲染后的标题层级对齐；## 起手不变。
+const headings = rawHeadings.some((h) => h.depth === 1)
+  ? rawHeadings.map((h) => ({ ...h, depth: Math.min(h.depth + 1, 6) }))
+  : rawHeadings;
 const displayDate = blog.data.pubDate
   ? dayjs(blog.data.pubDate).format(DATE_FORMAT)
   : "";
 const url = new URL(`/blog/${blog.slug}`, Astro.url.origin);
+// 检测文章是否包含数学公式（KaTeX），仅在需要时加载 katex CSS
+const needsKatex = blog.body?.includes("$$") ?? false;
 ---
 
 <BaseLayout
@@ -57,58 +65,72 @@ const url = new URL(`/blog/${blog.slug}`, Astro.url.origin);
   headings={headings}
   showTOC={true}
   isPostPage={true}
+  needsKatex={needsKatex}
 >
+  <!-- 顶部阅读进度条 -->
+  <div class="post-progress" aria-hidden="true"><i></i></div>
+  <div class="post-layout">
+  <div class="post-main">
   <MainCard
     title={blog.data.title}
     description={blog.data.description}
     image={blog.data.image}
     infoIcon="lucide:info"
   >
-    <div class="flex justify-end">
-      <a href={`/write?slug=${blog.slug}`} class="btn btn-primary btn-sm text-white" aria-label="Edit Article">
-        <Icon name="lucide:edit" class="w-4 h-4" />
-        <span class="hidden sm:inline">Edit</span>
-      </a>
-    </div>
-    <!-- Article info using PostInfo component -->
-    <PostInfo
-      pubDate={displayDate}
-      badge={blog.data.badge}
-      word={remarkPluginFrontmatter.totalCharCount}
-      time={remarkPluginFrontmatter.readingTime}
-      url={`/blog/${blog.slug}`}
-      hideViews={true}
-    />
-
-    <!-- Categories and tags using PostFilter component -->
-    <div class="mb-6">
-      <PostFilter categories={blog.data.categories} tags={blog.data.tags} />
+  <div class="post-head">
+    <h1>{blog.data.title}</h1>
+    <span class="post-head-line"></span>
+    {blog.data.description && <p>“{blog.data.description}”</p>}
+  </div>
+    <!-- 文章元信息：两行居中（日期/徽章/字数/Edit 一行，分类/标签一行） -->
+    <div class="post-meta">
+      <div class="post-meta-row">
+        <PostInfo
+          pubDate={displayDate}
+          badge={blog.data.badge}
+          word={remarkPluginFrontmatter.totalCharCount}
+          time={remarkPluginFrontmatter.readingTime}
+          url={`/blog/${blog.slug}`}
+          hideViews={true}
+        />
+        <a href={`/write?slug=${blog.slug}`} class="post-edit-btn" aria-label="Edit Article">
+          <Icon name="lucide:edit" class="w-3.5 h-3.5" />
+          <span>Edit</span>
+        </a>
+      </div>
+      <div data-pagefind-sort={`date:${new Date(blog.data.pubDate).toISOString()}`}>
+        <PostFilter categories={blog.data.categories} tags={blog.data.tags} />
+      </div>
     </div>
 
     <!-- Article Content -->
-    <div class="mt-8">
+    <div class="mt-6">
       <div
         id="content"
         class="prose prose-sm md:prose-base prose-code:text-base max-w-none text-justify prose-headings:scroll-mt-20 prose-h1:text-2xl md:prose-h1:text-3xl prose-h2:text-xl md:prose-h2:text-2xl prose-h3:text-lg md:prose-h3:text-xl prose-img:rounded-2xl prose-img:mx-auto prose-img:cursor-pointer"
       >
         <Content />
-        <License
-          url={url.toString()}
-          title={blog.data.title}
-          image={blog.data.image}
-          pubDate={blog.data.pubDate}
-          badge={blog.data.badge}
-          categories={blog.data.categories}
-          tags={blog.data.tags}
-          word={remarkPluginFrontmatter.totalCharCount}
-          time={remarkPluginFrontmatter.readingTime}
-        />
+        <div data-pagefind-ignore>
+          <License
+            url={url.toString()}
+            title={blog.data.title}
+            image={blog.data.image}
+            pubDate={blog.data.pubDate}
+            badge={blog.data.badge}
+            categories={blog.data.categories}
+            tags={blog.data.tags}
+            word={remarkPluginFrontmatter.totalCharCount}
+            time={remarkPluginFrontmatter.readingTime}
+          />
+        </div>
       </div>
     </div>
   </MainCard>
 
   <!-- 添加文章导航 -->
-  <PostNavigation prevPost={prevPost} nextPost={nextPost} />
+  <div data-pagefind-ignore>
+    <PostNavigation prevPost={prevPost} nextPost={nextPost} />
+  </div>
 
   <!-- Comments Section -->
   {
@@ -116,7 +138,7 @@ const url = new URL(`/blog/${blog.slug}`, Astro.url.origin);
       commentsConfig.type === "giscus" &&
       commentsConfig.giscus && (
         <>
-          <h1 class="text-2xl font-bold">Comments</h1>
+          <h2 class="text-2xl font-bold">Comments</h2>
           <MainCard>
             <section class="comments">
               <Giscus {...commentsConfig.giscus} />
@@ -131,7 +153,7 @@ const url = new URL(`/blog/${blog.slug}`, Astro.url.origin);
       commentsConfig.type === "waline" &&
       commentsConfig.waline && (
         <>
-          <h1 class="text-2xl font-bold">Comments</h1>
+          <h2 class="text-2xl font-bold">Comments</h2>
           <MainCard>
             <section class="comments">
               <Waline {...commentsConfig.waline} />
@@ -145,7 +167,7 @@ const url = new URL(`/blog/${blog.slug}`, Astro.url.origin);
       commentsConfig.type === "twikoo" &&
       commentsConfig.twikoo && (
         <>
-          <h1 class="text-2xl font-bold">Comments</h1>
+          <h2 class="text-2xl font-bold">Comments</h2>
           <MainCard>
             <section class="comments">
               <Twikoo {...commentsConfig.twikoo} />
@@ -154,6 +176,117 @@ const url = new URL(`/blog/${blog.slug}`, Astro.url.origin);
         </>
       )
   }
+
+  </div>
+  <aside class="post-side">
+    {blog.data.image && (
+      <div class="post-cover-card">
+        <img src={blog.data.image} alt={blog.data.title} loading="eager" />
+      </div>
+    )}
+    {headings.length > 0 && (
+      <nav class="post-toc-card" aria-label="目录">
+        <div class="post-toc-title">目录</div>
+        <ul>
+          {headings.map((h) => (
+            <li class={`post-toc-d${h.depth}`}>
+              <a href={`#${h.slug}`} class="post-toc-link" data-toc-slug={h.slug}>{h.text}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )}
+    <!-- 回到顶部：桌面在目录卡下方左对齐的圆角方钮（纯图标），小屏右下 -->
+    <button type="button" class="post-top-btn" aria-label="回到顶部" title="回到顶部">
+      <Icon name="lucide:arrow-big-up" class="post-top-icon" />
+    </button>
+  </aside>
+  </div>
+  <script is:inline data-astro-rerun>
+    (() => {
+      const init = () => {
+      const topBtn = document.querySelector(".post-top-btn");
+      const progressBar = document.querySelector(".post-progress i");
+      const tocCard = document.querySelector(".post-toc-card");
+      // TOCBar 会把标题 id 改成 heading-N 并同步链接 href，两种 id 都认
+      const tocItems = Array.from(document.querySelectorAll(".post-toc-link"))
+        .map((link) => ({
+          link,
+          el: document.getElementById(link.dataset.tocSlug)
+            || document.getElementById(decodeURIComponent(link.hash.slice(1))),
+        }))
+        .filter((item) => item.el);
+      if (!topBtn && !progressBar && !tocItems.length) return;
+      if (topBtn && topBtn.dataset.bound) return;
+      if (topBtn) topBtn.dataset.bound = "1";
+
+      let activeLink = null;
+      const sync = () => {
+        // 阅读进度条
+        if (progressBar) {
+          const max = document.documentElement.scrollHeight - window.innerHeight;
+          const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+          progressBar.style.transform = `scaleX(${ratio})`;
+        }
+        // 回到顶部：滚动超过 400px 才出现
+        if (topBtn) topBtn.classList.toggle("show", window.scrollY > 400);
+        // 目录高亮：当前读到的章节 = 最后一个越过视口上方 140px 线的标题
+        if (tocItems.length) {
+          let current = tocItems[0];
+          for (const item of tocItems) {
+            if (item.el.getBoundingClientRect().top <= 140) current = item;
+            else break;
+          }
+          if (current.link !== activeLink) {
+            activeLink = current.link;
+            tocItems.forEach((item) => item.link.classList.toggle("active", item.link === activeLink));
+            // 目录卡内滚动时把当前项带进可见区
+            if (tocCard && tocCard.scrollHeight > tocCard.clientHeight) {
+              const cardRect = tocCard.getBoundingClientRect();
+              const linkRect = activeLink.getBoundingClientRect();
+              if (linkRect.top < cardRect.top + 8 || linkRect.bottom > cardRect.bottom - 8) {
+                tocCard.scrollTop += linkRect.top - cardRect.top - tocCard.clientHeight / 2;
+              }
+            }
+          }
+        }
+      };
+
+      let ticking = false;
+      const onScroll = () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(() => { ticking = false; sync(); });
+        }
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
+      window.addEventListener("resize", onScroll, { passive: true });
+      document.addEventListener("astro:before-swap", () => {
+        window.removeEventListener("scroll", onScroll);
+        window.removeEventListener("resize", onScroll);
+      }, { once: true });
+      sync();
+
+      if (topBtn) {
+        topBtn.addEventListener("click", () => {
+          const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+        });
+      }
+      // 图片/字体加载完高度会变，load 后再同步一次进度与高亮
+      if (document.readyState !== "complete") {
+        window.addEventListener("load", sync, { once: true });
+      }
+      };
+      // 不只等 astro:page-load：脚本执行到就先初始化一次（bound 守卫防重复），
+      // SPA 切页时 data-astro-rerun 让脚本重跑，page-load 再兜底一次
+      if (!window.__ryuchanPostBound) {
+        window.__ryuchanPostBound = true;
+        document.addEventListener("astro:page-load", init);
+      }
+      init();
+    })();
+  </script>
 
   <!-- 在页面底部添加 Fancybox 初始化脚本 -->
   <script>
@@ -177,7 +310,9 @@ const url = new URL(`/blog/${blog.slug}`, Astro.url.origin);
         }
       });
 
+      Fancybox.unbind("[data-fancybox]");
       Fancybox.bind("[data-fancybox]", {
+        Hash: false,
         // 可以在这里配置 Fancybox 选项
         Toolbar: {
           display: {

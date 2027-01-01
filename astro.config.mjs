@@ -1,34 +1,55 @@
-import rehypeCodeGroup from 'rehype-code-group';
 import mdx from "@astrojs/mdx";
 import sitemap from "@astrojs/sitemap";
 import tailwind from "@astrojs/tailwind";
 import react from "@astrojs/react";
-import playformCompress from "@playform/compress";
-import terser from "@rollup/plugin-terser";
 import icon from "astro-icon";
 import { defineConfig } from "astro/config";
 import rehypeExternalLinks from "rehype-external-links";
 import rehypeKatex from "rehype-katex";
+import rehypeCodeGroup from "rehype-code-group";
 import remarkMath from "remark-math";
-import { CODE_THEME, USER_SITE, GITHUB_CONFIG } from "./src/config.ts";
+import { CODE_THEME, CODE_THEME_DARK, USER_SITE, GITHUB_CONFIG } from "./src/config.ts";
 
 import updateConfig from "./src/integration/updateConfig.ts";
 
 import { remarkReadingTime } from "./src/plugins/remark-reading-time.mjs";
-
-import cloudflare from "@astrojs/cloudflare";
+import { rehypeDemoteH1 } from "./src/plugins/rehype-demote-h1.mjs";
 
 // https://astro.build/config
 export default defineConfig({
+  site: USER_SITE,
+  output: "static",
+  prefetch: {
+    prefetchAll: true,
+    defaultStrategy: "hover",
+  },
+
   vite: {
     envPrefix: ['PUBLIC_', 'NEXT_PUBLIC_'],
     define: {
       'import.meta.env.YAML_GITHUB_CONFIG': JSON.stringify(GITHUB_CONFIG || null)
-    }
+    },
+    build: {
+      cssCodeSplit: false,
+      // syntax-highlighter 618K 为编辑器预览专属、按需加载，阈值放宽消警告
+      chunkSizeWarningLimit: 700,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('react-syntax-highlighter') || id.includes('refractor') || id.includes('prism')) return 'syntax-highlighter';
+            if (id.includes('react-markdown') || id.includes('remark') || id.includes('rehype') || id.includes('micromark') || id.includes('mdast') || id.includes('hast') || id.includes('katex')) return 'markdown';
+          },
+        },
+      },
+    },
+    css: {
+      preprocessorOptions: {
+        scss: {
+          api: "modern-compiler",
+        },
+      },
+    },
   },
-
-  site: USER_SITE,
-  output: "static",
 
   style: {
     scss: {
@@ -41,20 +62,16 @@ export default defineConfig({
     react(),
     mdx(),
     icon(),
-    terser({
-      compress: true,
-      mangle: true,
-    }),
     sitemap(),
     tailwind({
       configFile: "./tailwind.config.mjs",
     }),
-    playformCompress(),
   ],
 
   markdown: {
     shikiConfig: {
-      theme: CODE_THEME,
+      themes: { light: CODE_THEME, dark: CODE_THEME_DARK },
+      defaultColor: false,
       transformers: [{
         preprocess(code, options) {
           this.meta = { lang: options.lang || "plaintext" };
@@ -220,23 +237,11 @@ export default defineConfig({
       ],
     },
     remarkPlugins: [remarkMath, remarkReadingTime],
-    rehypePlugins: [rehypeCodeGroup,rehypeKatex, [
+    rehypePlugins: [rehypeDemoteH1, rehypeCodeGroup, rehypeKatex, [
       rehypeExternalLinks,
       {
         content: { type: "text", value: "↗" },
       },
     ]],
   },
-
-  vite: {
-    css: {
-      preprocessorOptions: {
-        scss: {
-          api: "modern-compiler",
-        },
-      },
-    },
-  },
-
-  adapter: cloudflare()
 });

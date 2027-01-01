@@ -4,13 +4,8 @@ interface Props {
   lang?: string;
 }
 
-const {
-  envId,
-  lang = "zh-CN",
-} = Astro.props;
+const { envId, lang = "zh-CN" } = Astro.props;
 
-// 判断是否为 Vercel 部署（envId 以 http 开头）
-const isVercel = envId.startsWith('http');
 ---
 
 <div id="tcomment-container">
@@ -19,68 +14,74 @@ const isVercel = envId.startsWith('http');
     <div class="twikoo-spinner"></div>
     <p class="twikoo-loading-text">加载评论中...</p>
   </div>
-  
+
   <!-- Comments Container -->
-  <div id="tcomment" data-env-id={envId} data-lang={lang} class="twikoo-content hidden"></div>
+  <div
+    id="tcomment"
+    data-env-id={envId}
+    data-lang={lang}
+    class="twikoo-content hidden"
+  >
+  </div>
 </div>
 
 <script is:inline>
-  let twikooLoaded = false;
-  let observer = null;
-  let currentCDNIndex = 0;
+  // 状态放 window：inline 脚本切文章重跑时与已注册监听共用同一份
+  const twikooState = (window.__ryuchanTwikooState ||= { loaded: false, observer: null, cdnIndex: 0 });
 
   // CDN 列表，按优先级排序
   const cdnUrls = [
     // 优先使用国内 CDN
-    'https://registry.npmmirror.com/twikoo@1.7.9/files/dist/twikoo.min.js',
+    "https://registry.npmmirror.com/twikoo@1.7.9/files/dist/twikoo.min.js",
     // 备用 CDN
-    'https://cdn.jsdelivr.net/npm/twikoo@1.7.9/dist/twikoo.min.js',
-    'https://s4.zstatic.net/npm/twikoo@1.7.9/dist/twikoo.min.js',
+    "https://cdn.jsdelivr.net/npm/twikoo@1.7.9/dist/twikoo.min.js",
+    "https://s4.zstatic.net/npm/twikoo@1.7.9/dist/twikoo.min.js",
   ];
 
   function hideLoading() {
-    const loading = document.getElementById('twikoo-loading');
-    const content = document.getElementById('tcomment');
-    if (loading) loading.style.display = 'none';
-    if (content) content.classList.remove('hidden');
+    const loading = document.getElementById("twikoo-loading");
+    const content = document.getElementById("tcomment");
+    if (loading) loading.style.display = "none";
+    if (content) content.classList.remove("hidden");
   }
 
   function loadTwikooWithCDN() {
-    const commentsContainer = document.getElementById('tcomment');
-    if (!commentsContainer || twikooLoaded) return;
+    const commentsContainer = document.getElementById("tcomment");
+    if (!commentsContainer || twikooState.loaded) return;
 
     const envId = commentsContainer.dataset.envId;
     const lang = commentsContainer.dataset.lang;
 
     // 超出 CDN 列表范围，显示错误
-    if (currentCDNIndex >= cdnUrls.length) {
+    if (twikooState.cdnIndex >= cdnUrls.length) {
       hideLoading();
-      commentsContainer.innerHTML = '<p class="text-center text-gray-500">加载评论失败，请稍后重试。</p>';
+      commentsContainer.innerHTML =
+        '<p class="text-center text-base-content/50">加载评论失败，请稍后重试。</p>';
       return;
     }
 
-    const script = document.createElement('script');
-    script.src = cdnUrls[currentCDNIndex];
+    const script = document.createElement("script");
+    script.src = cdnUrls[twikooState.cdnIndex];
     script.async = true;
-    script.crossOrigin = 'anonymous';
-    
+    script.crossOrigin = "anonymous";
+
     script.onload = () => {
       twikoo.init({
         envId: envId,
-        el: '#tcomment',
+        el: "#tcomment",
         lang: lang,
         path: window.location.pathname,
       });
-      twikooLoaded = true;
+      twikooState.loaded = true;
       hideLoading();
     };
-    
+
     script.onerror = () => {
       // 当前 CDN 加载失败，尝试下一个
-      currentCDNIndex++;
+      twikooState.cdnIndex++;
       loadTwikooWithCDN();
     };
-    
+
     document.body.appendChild(script);
   }
 
@@ -89,48 +90,47 @@ const isVercel = envId.startsWith('http');
   }
 
   function setupLazyLoad() {
-    const container = document.getElementById('tcomment-container');
+    const container = document.getElementById("tcomment-container");
     if (!container) return;
 
-    observer = new IntersectionObserver(
+    twikooState.observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting && !twikooLoaded) {
+          if (entry.isIntersecting && !twikooState.loaded) {
             loadTwikoo();
-            observer.disconnect();
+            twikooState.observer?.disconnect();
           }
         });
       },
       {
-        rootMargin: '200px',
+        rootMargin: "200px",
         threshold: 0.1,
-      }
+      },
     );
 
-    observer.observe(container);
+    twikooState.observer.observe(container);
   }
 
-  document.addEventListener('DOMContentLoaded', () => {
+  if (!window.__ryuchanTwikooBound) {
+    window.__ryuchanTwikooBound = true;
+    document.addEventListener("DOMContentLoaded", () => {
+      setupLazyLoad();
+    });
+    const resetTwikoo = () => {
+      twikooState.loaded = false;
+      twikooState.cdnIndex = 0;
+      twikooState.observer?.disconnect();
+      setTimeout(setupLazyLoad, 100);
+    };
+    document.addEventListener("astro:after-swap", resetTwikoo);
+    document.addEventListener("astro:page-load", resetTwikoo);
+    // 兜底：DOM 已就绪时直接初始化（避免 SPA 导航时事件已错过）
+    if (document.readyState !== "loading") {
+      setupLazyLoad();
+    }
+  } else if (document.readyState !== "loading") {
     setupLazyLoad();
-  });
-
-  document.addEventListener('astro:after-swap', () => {
-    twikooLoaded = false;
-    currentCDNIndex = 0;
-    if (observer) observer.disconnect();
-    setTimeout(() => {
-      setupLazyLoad();
-    }, 100);
-  });
-
-  document.addEventListener('astro:page-load', () => {
-    twikooLoaded = false;
-    currentCDNIndex = 0;
-    if (observer) observer.disconnect();
-    setTimeout(() => {
-      setupLazyLoad();
-    }, 100);
-  });
+  }
 </script>
 
 <style>

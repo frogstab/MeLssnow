@@ -1,11 +1,19 @@
 import { motion } from "motion/react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 export const polaroidVariants = {
   "1x1": "w-32 h-32",
   "4x5": "w-32 h-40",
   "4x3": "w-32 h-24",
   "9x16": "w-32 h-48",
+};
+
+// 根据 variant 提供 img 的 width/height 属性，确保浏览器在图片加载前就知道盒子大小
+const VARIANT_DIMENSIONS: Record<string, { w: number; h: number }> = {
+  "1x1": { w: 128, h: 128 },
+  "4x5": { w: 128, h: 160 },
+  "4x3": { w: 128, h: 96 },
+  "9x16": { w: 128, h: 192 },
 };
 
 interface PolaroidProps {
@@ -28,7 +36,9 @@ const Polaroid = ({
   isVisible,
 }: PolaroidProps) => {
   const variantClasses = polaroidVariants[variant] || polaroidVariants["1x1"];
+  const dims = VARIANT_DIMENSIONS[variant] || VARIANT_DIMENSIONS["1x1"];
   const randomRotation = useMemo(() => Math.random() * 30 - 15, []);
+  const [loaded, setLoaded] = useState(false);
 
   return (
     <motion.div
@@ -83,15 +93,26 @@ const Polaroid = ({
         <div className="absolute inset-0 bg-gradient-to-br from-white via-gray-50 to-gray-100 rounded-sm" />
         
         <div className="relative bg-white p-1 rounded-sm h-full flex items-center justify-center">
+          {!loaded && (
+            <div className="absolute inset-0 flex items-center justify-center bg-base-200/50 backdrop-blur-[2px] z-10 m-1 rounded-sm">
+              <span className="loading loading-infinity w-6 text-primary/80"></span>
+            </div>
+          )}
           <img
-            className="object-cover rounded-sm transition-all duration-300 group-hover:scale-105 w-full h-full"
+            className={`object-cover rounded-sm transition-all duration-300 group-hover:scale-105 w-full h-full ${loaded ? 'opacity-100' : 'opacity-0'}`}
             src={src}
             alt=""
+            width={dims.w}
+            height={dims.h}
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setLoaded(true)}
+            onError={() => setLoaded(true)}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/5 to-transparent rounded-sm pointer-events-none" />
         </div>
         
-        <div className="absolute inset-0 border border-gray-200/50 rounded-sm pointer-events-none" />
+        <div className="absolute inset-0 border border-base-content/10 rounded-sm pointer-events-none" />
       </motion.div>
       
       <motion.div

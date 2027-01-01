@@ -1,5 +1,5 @@
 // 评论系统配置
-import type { Config } from "@interfaces/site";
+import type { Config } from "@/types/site";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import yaml from "js-yaml";
@@ -23,16 +23,46 @@ export const SITE_TITLE_IMAGE = config.user?.title_image || config.user?.titleIm
 export const SITE_DESCRIPTION = config.site.description;
 export const SITE_LANGUAGE = config.site.language;
 export const SITE_FAVICON = config.site.favicon || '/favicon.ico';
-export const SITE_THEME = config.site.theme;
+// 默认主题模式校验：light / dark / system，非法值回退 light
+const DEFAULT_THEME_MODES = ['light', 'dark', 'system'] as const;
+export type DefaultThemeMode = (typeof DEFAULT_THEME_MODES)[number];
+export const SITE_THEME = {
+  ...config.site.theme,
+  default: (DEFAULT_THEME_MODES.includes(config.site.theme.default as DefaultThemeMode)
+    ? config.site.theme.default
+    : 'light') as DefaultThemeMode,
+};
 export const DATE_FORMAT = config.site.date_format;
 
-// Banner 配置 - 使用安全访问  
+// Banner 配置 - 使用安全访问
 export const BANNER_CONFIG = config.site.banner;
+// 默认 Banner 模式校验，非法值回退 normal
+const BANNER_MODES = ['normal', 'fullscreen', 'background', 'hidden'] as const;
+export type BannerMode = (typeof BANNER_MODES)[number];
+export const BANNER_DEFAULT_MODE = (BANNER_MODES.includes(config.site.banner?.defaultMode as BannerMode)
+  ? config.site.banner?.defaultMode
+  : 'normal') as BannerMode;
+// 布局配置校验，非法值回退 rail / magazine / true
+const NAVBAR_MODES = ['rail', 'top', 'dock'] as const;
+const POSTS_MODES = ['magazine', 'magazine-list', 'grid', 'list'] as const;
+export const SITE_LAYOUT = {
+  navbar: (NAVBAR_MODES.includes(config.site.layout?.navbar as any)
+    ? config.site.layout?.navbar
+    : 'rail') as (typeof NAVBAR_MODES)[number],
+  posts: (POSTS_MODES.includes(config.site.layout?.posts as any)
+    ? config.site.layout?.posts
+    : 'magazine-list') as (typeof POSTS_MODES)[number],
+  autohide: config.site.layout?.autohide ?? true,
+  railSide: (config.site.layout?.railSide === 'right' ? 'right' : 'left') as 'left' | 'right',
+};
 export const BANNER_IMAGES = config.site.banner?.images || [];
 export const BANNER_HEIGHT = config.site.banner?.height || "60vh";
 export const SITE_PAGES = config.site.pages || {};
 // 在现有导出后添加  
 export const TYPEWRITER_TEXTS = config.site.pages?.home?.typewriterTexts || [];
+export const TYPEWRITER_API = config.site.pages?.home?.typewriterApi ?? true;
+export const TYPEWRITER_MAX_LENGTH = config.site.pages?.home?.typewriterMaxLength ?? 16;
+export const TYPEWRITER_API_URL = config.site.pages?.home?.typewriterApiUrl || 'https://v1.hitokoto.cn/?c=i&c=d';
 
 // 博客配置
 export const BLOG_CONFIG = config.site.blog;
@@ -45,10 +75,10 @@ export const TMDB_CONFIG = config.anime?.tmdb;
 export const BILIBILI_CONFIG = config.anime?.bilibili;
 
 // GitHub 配置
-export const GITHUB_CONFIG = config.github;
 
 // 代码块的主题
 export const CODE_THEME = config.site.theme.code;
+export const CODE_THEME_DARK = config.site.theme.codeDark || "tokyo-night";
 
 // 用户个人信息
 export const USER_NAME = config.user.name;
@@ -75,13 +105,22 @@ export const TRANSLATIONS = translationsConfig;
 // 评论系统配置
 export const commentsConfig = config.comments;
 
-// Meting 配置
-export const METING_CONFIG = config.site.meting || {
-  server: 'netease',
-  id: '8900628861',
-  br: '320',
-  trans: true
+// Music 配置
+export const MUSIC_CONFIG = config.music || {
+  api: 'https://music.kobari.de5.net/api',
+  playlists: []
 };
+
+// 天气组件配置（Open-Meteo，免 key）
+export const WEATHER_CONFIG = {
+  enable: config.weather?.enable ?? true,
+  city: config.weather?.city || '上海',
+  latitude: config.weather?.latitude ?? 31.23,
+  longitude: config.weather?.longitude ?? 121.47,
+};
+
+// 音乐 API 基址（Meting 兼容）
+export const MUSIC_API = config.music?.api || 'https://music.kobari.de5.net/api';
 
 // 创建翻译缓存
 const translationCache: Record<string, string> = {};
@@ -118,11 +157,6 @@ export function t(key: string): string {
   translationCache[key] = typeof result === "string" ? result : key;
   return translationCache[key];
 }
-
-// Music 配置
-export const MUSIC_CONFIG = config.music || {
-  playlists: []
-};
 
 // Umami 配置接口
 export interface UmamiConfig {

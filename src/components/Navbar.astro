@@ -1,9 +1,11 @@
 ---      
 import { Icon } from "astro-icon/components";      
 import ThemeToggle from "./widgets/ThemeToggle.astro";      
-import ThemeSelector from "./widgets/ThemeSelector.astro";
-import BannerSettings from "./widgets/BannerSettings.astro";
 import MobileSettings from "./widgets/MobileSettings.astro";
+import LayoutSettings from "./widgets/LayoutSettings.astro";
+import WeatherBar from "./sidebar/WeatherBar.astro";
+import { USER_NAME, USER_DESCRIPTION, WEATHER_CONFIG, USER_SIDEBAR_SOCIAL_ICONS, umamiConfig } from "../config";
+import { getAllPosts } from "@/lib/blogUtils";
 import { SITE_TITLE, SITE_MENU, USER_AVATAR, SITE_TITLE_IMAGE, SITE_TITLE_TYPE } from "../config";      
       
 // Get current path to determine active link      
@@ -28,11 +30,22 @@ type MenuItem = {
 };      
       
 // Ensure the menu is properly typed      
-const typedMenu = SITE_MENU as MenuItem[];      
+const typedMenu = SITE_MENU as MenuItem[];
+const postCount = (await getAllPosts()).length;
+const socialHref = (icon: any) => {
+  let href = icon.href;
+  const isMail = icon.svg.includes("mail") || (icon.svg.includes("at-line") && !icon.svg.includes("wechat"));
+  const isQQ = icon.svg.includes("qq") && /^\d+$/.test(href);
+  if (isMail && !href.startsWith("mailto:")) href = `mailto:${href}`;
+  else if (isQQ) href = `tencent://message/?uin=${href}&Site=&Menu=yes`;
+  else if (!isMail && !isQQ && href && !href.startsWith("http")) href = `https://${href}`;
+  return href;
+};
+const isActivePath = (href: string) => currentPath === href || (href !== "/" && currentPath.startsWith(href));      
 ---      
       
 <!-- 桌面端透明导航栏 -->      
-<nav class="fixed top-0 left-0 right-0 z-50 hidden md:block transition-opacity duration-500 opacity-100 pointer-events-auto" id="navbar-desktop">      
+<nav class="fixed top-0 left-0 right-0 z-50 hidden md:block transition-opacity duration-300 ease-out opacity-100 pointer-events-auto" id="navbar-desktop" transition:persist="navbar-desktop" style="will-change: opacity; transform: translateZ(0); backface-visibility: hidden;">      
   <div class="max-w-blog mx-auto px-4">      
     <!-- 透明背景，添加毛玻璃效果 -->      
     <div id="navbar-bg" class="bg-base-100/80 backdrop-blur-xl border border-white/20 px-6 py-0 rounded-full shadow-2xl transition-colors duration-300">
@@ -52,11 +65,15 @@ const typedMenu = SITE_MENU as MenuItem[];
         </a>
               
         <!-- 桌面端水平菜单 - 响应主题颜色 -->      
-        <div class="flex items-center space-x-1">      
+        <div class="flex items-center space-x-1">
+          <a href="/" class:list={["nav-item btn btn-ghost text-lg font-bold px-4 py-0 rounded-xl hover:bg-white/10 transition-all duration-200 text-base-content dark:text-white flex items-center gap-2", currentPath === "/" && "nav-on"]}>
+            <Icon name="lucide:home" class="w-5 h-5" />
+            首页
+          </a>
           {typedMenu.map((item) => (      
             item.subItems ? (      
               <div class="dropdown dropdown-hover">      
-                <div tabindex="0" role="button" class="nav-item btn btn-ghost text-xl md:text-3xl lg:text-xl font-bold px-4 py-0 rounded-xl hover:bg-white/10 transition-all duration-200 text-base-content dark:text-white flex items-center gap-2">      
+                <div tabindex="0" role="button" class:list={["nav-item btn btn-ghost text-xl md:text-3xl lg:text-xl font-bold px-4 py-0 rounded-xl hover:bg-white/10 transition-all duration-200 text-base-content dark:text-white flex items-center gap-2", (isActivePath(item.href) || item.subItems?.some((sub) => isActivePath(sub.href))) && "nav-on"]}>      
                   <Icon name={item.svg} class="w-5 h-5" />
                   <span>{item.text}</span>
                 </div>      
@@ -79,7 +96,7 @@ const typedMenu = SITE_MENU as MenuItem[];
                 <a       
                 href={item.href}       
                 target={item.target || "_self"}       
-                class="nav-item btn btn-ghost text-lg font-bold px-4 py-0 rounded-xl hover:bg-white/10 transition-all duration-200 text-base-content dark:text-white flex items-center gap-2"      
+                class:list={["nav-item btn btn-ghost text-lg font-bold px-4 py-0 rounded-xl hover:bg-white/10 transition-all duration-200 text-base-content dark:text-white flex items-center gap-2", isActivePath(item.href) && "nav-on"]}      
               >      
                 <Icon name={item.svg} class="w-5 h-5" />
                 {item.text}      
@@ -90,11 +107,7 @@ const typedMenu = SITE_MENU as MenuItem[];
               
         <!-- 右侧工具栏 -->      
         <div class="flex items-center space-x-2">      
-          <a href="/config" class="btn btn-ghost btn-circle hover:bg-white/10 text-primary" aria-label="Config">
-            <Icon name="material-symbols:settings-outline" class="w-5 h-5" />
-          </a>
-          <ThemeSelector />
-          <BannerSettings />
+          <LayoutSettings />
           <!-- 主题切换 -->      
           <ThemeToggle className="btn btn-ghost btn-circle hover:bg-white/10 text-primary" />      
         </div>      
@@ -104,7 +117,7 @@ const typedMenu = SITE_MENU as MenuItem[];
 </nav>      
       
 <!-- 移动端顶部悬浮导航栏 -->
-<nav id="navbar-mobile" class="fixed top-0 left-0 right-0 z-50 md:hidden transition-all duration-500 ease-in-out">
+<nav id="navbar-mobile" transition:persist="navbar-mobile" class="fixed top-0 left-0 right-0 z-50 md:hidden transition-all duration-300 ease-out" style="will-change: transform, opacity; transform: translateZ(0); backface-visibility: hidden;">
   <div class="max-w-blog mx-auto px-2 pt-2">
     <div class="flex items-center justify-between px-4 py-3 bg-base-100/80 backdrop-blur-xl rounded-full shadow-2xl border border-white/20 w-full">
       <!-- 移动端头像 - 点击跳到首页 -->
@@ -171,26 +184,201 @@ const typedMenu = SITE_MENU as MenuItem[];
   </div>
 </nav>
       
-<script>      
+<!-- 左侧栏布局：竖列，hover 展开；autohide 时藏到左边缘，感应带+把手提示 -->
+<div class="rail-zone" aria-hidden="true"></div>
+<nav id="navbar-rail" transition:persist="navbar-rail" class="rail-nav" aria-label="左侧导航">
+  <a href="/" class="rail-me" aria-label="首页">
+    <img src={USER_AVATAR} alt={USER_NAME} class="rail-ava" />
+    <span class="rail-lab"><b>{USER_NAME}</b><small>{USER_DESCRIPTION}</small></span>
+  </a>
+  <a href="/blog/search" class="rail-item" title="搜索" aria-label="搜索">
+    <Icon name="lucide:search" class="w-5 h-5 flex-none" />
+    <span class="rail-lab">搜索</span>
+  </a>
+  <div class="rail-menu">
+    <a href="/" data-astro-prefetch="viewport" class:list={["rail-item", currentPath === "/" && "on"]}>
+      <Icon name="lucide:home" class="w-5 h-5 flex-none" />
+      <span class="rail-lab">首页</span>
+    </a>
+    {typedMenu.map((item) => (
+      <>
+        <a href={item.href} data-astro-prefetch="viewport" target={item.target || "_self"} class:list={["rail-item", isActivePath(item.href) && "on"]}>
+          <Icon name={item.svg} class="w-5 h-5 flex-none" />
+          <span class="rail-lab">{item.text}</span>
+        </a>
+        {item.subItems?.map((sub) => (
+          <a href={sub.href} target={sub.target || "_self"} class:list={["rail-item rail-sub", isActivePath(sub.href) && "on"]}>
+            <Icon name={sub.svg} class="w-4 h-4 flex-none" />
+            <span class="rail-lab">{sub.text}</span>
+          </a>
+        ))}
+      </>
+    ))}
+    <div class="rail-sep"></div>
+  </div>
+  <div class="rail-sp"></div>
+  <div class="rail-trio-rows">
+    <a href="/blog/tags" class:list={["rail-item", isActivePath("/blog/tags") && "on"]} title="标签" aria-label="标签"><Icon name="lucide:tag" class="w-5 h-5 flex-none" /><span class="rail-lab">标签</span></a>
+    <a href="/blog/categories" class:list={["rail-item", isActivePath("/blog/categories") && "on"]} title="分类" aria-label="分类"><Icon name="lucide:folder" class="w-5 h-5 flex-none" /><span class="rail-lab">分类</span></a>
+    <a href="/blog/archives" class:list={["rail-item", isActivePath("/blog/archives") && "on"]} title="归档" aria-label="归档"><Icon name="lucide:archive" class="w-5 h-5 flex-none" /><span class="rail-lab">归档</span></a>
+  </div>
+  <div class="rail-tools">
+    <div class="rail-item rail-toolrow">
+      <ThemeToggle className="btn btn-ghost btn-circle btn-sm text-primary" />
+      <span class="rail-lab" data-rail-theme-label>深色</span>
+    </div>
+    <div class="rail-item rail-toolrow">
+      <LayoutSettings className="btn btn-ghost btn-circle btn-sm text-primary" />
+      <span class="rail-lab">外观</span>
+    </div>
+  </div>
+  {umamiConfig.enable && (
+    <button type="button" class="rail-item rail-stats-btn" data-rail-stats title="站点统计" aria-label="站点统计">
+      <Icon name="lucide:chart-column" class="w-5 h-5 flex-none" />
+      <span class="rail-lab">统计</span>
+    </button>
+  )}
+</nav>
+<div class="rail-handle" aria-hidden="true"><span>›</span><i></i><i></i><i></i></div>
+
+<!-- 底部 Dock 布局（桌面 dock 模式 + 手机 rail/dock 模式） -->
+<div class="rail-stats-pop" data-rail-stats-pop hidden>
+  <div><b>{postCount}</b><span>文章</span></div>
+  <div><b data-rail-views>-</b><span>访问量</span></div>
+  <div><b data-rail-visitors>-</b><span>访客数</span></div>
+</div>
+<nav id="navbar-dock" transition:persist="navbar-dock" class="dock-nav" aria-label="底部导航">
+  <a href="/" class:list={["dock-item", currentPath === "/" && "on"]}>
+    <Icon name="lucide:home" class="w-6 h-6" />
+    <span>首页</span>
+  </a>
+  {typedMenu.map((item) => (
+    <a href={item.href} target={item.target || "_self"} class:list={["dock-item", isActivePath(item.href) && "on"]}>
+      <Icon name={item.svg} class="w-6 h-6" />
+      <span>{item.text}</span>
+    </a>
+  ))}
+  <div class="dock-item dock-tool">
+    <ThemeToggle className="btn btn-ghost btn-circle btn-sm text-primary" />
+    <span>主题</span>
+  </div>
+  <div class="dock-item dock-tool">
+    <LayoutSettings className="btn btn-ghost btn-circle btn-sm text-primary" />
+    <span>外观</span>
+  </div>
+</nav>
+
+<script>
+  // 触屏（iPad 等无 hover）：点把手/感应带唤出左栏并展开，点外面收回
   document.addEventListener("astro:page-load", () => {
-    // 导航栏淡入淡出逻辑
-    let lastScrollY = window.scrollY;
+    // persist 后高亮按当前路径同步
+    const path = location.pathname;
+    document.querySelectorAll(".rail-item[href], .rail-trio a[href], .dock-item[href], #navbar-desktop a[href]").forEach((a) => {
+      const href = a.getAttribute("href") || "";
+      const on = href === "/" ? path === "/" : path.startsWith(href);
+      a.classList.toggle("on", on);
+      a.classList.toggle("nav-on", on);
+    });
+    const rail = document.getElementById("navbar-rail");
+    if (!rail || rail.dataset.touchBound) return;
+    rail.dataset.touchBound = "1";
+    const isTouch = window.matchMedia("(hover: none)").matches;
+    const openRail = () => rail.classList.add("open");
+    const closeRail = () => rail.classList.remove("open");
+    document.querySelector(".rail-handle")?.addEventListener("click", openRail);
+    document.querySelector(".rail-zone")?.addEventListener("click", openRail);
+    if (isTouch) rail.addEventListener("click", (e) => {
+      // 点菜单/按钮直接生效，不拦截成先展开；点空白处才展开
+      if (!rail.classList.contains("open") && !e.target.closest("a, button, input")) {
+        e.preventDefault();
+        openRail();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#navbar-rail, .rail-handle, .rail-zone, .layout-panel")) closeRail();
+    });
+    // 触屏下拉（调色/Banner）：daisyUI 靠 focus，iPad 点不开，改点击切换
+    document.querySelectorAll("#navbar-rail .dropdown, #navbar-dock .dropdown").forEach((dd) => {
+      const trigger = dd.querySelector(":scope > div[tabindex]");
+      trigger?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const wasOpen = dd.classList.contains("dropdown-open");
+        document.querySelectorAll(".dropdown-open").forEach((d) => d.classList.remove("dropdown-open"));
+        if (!wasOpen) dd.classList.add("dropdown-open");
+      });
+    });
+    document.querySelector("[data-rail-stats]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      document.querySelectorAll("[data-layout-panel]").forEach((p) => p.setAttribute("hidden", ""));
+      const pop = document.querySelector("[data-rail-stats-pop]");
+      if (!pop) return;
+      const willOpen = pop.hasAttribute("hidden");
+      if (willOpen) {
+        const v = document.getElementById("site-views")?.textContent;
+        const u = document.getElementById("site-visitors")?.textContent;
+        if (v) pop.querySelector("[data-rail-views]").textContent = v;
+        if (u) pop.querySelector("[data-rail-visitors]").textContent = u;
+        const r = e.currentTarget.getBoundingClientRect();
+        pop.style.top = `${r.top + r.height / 2}px`;
+        pop.removeAttribute("hidden");
+      } else pop.setAttribute("hidden", "");
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("[data-rail-stats-pop], [data-rail-stats]")) {
+        document.querySelector("[data-rail-stats-pop]")?.setAttribute("hidden", "");
+      }
+    });
+    const syncThemeLabel = () => {
+      const dark = document.documentElement.getAttribute("data-theme-type") === "dark";
+      document.querySelectorAll("[data-rail-theme-label]").forEach((el) => {
+        el.textContent = dark ? "浅色" : "深色";
+      });
+    };
+    syncThemeLabel();
+    new MutationObserver(syncThemeLabel).observe(document.documentElement, {
+      attributes: true, attributeFilter: ["data-theme-type"],
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".dropdown")) {
+        document.querySelectorAll(".dropdown-open").forEach((d) => d.classList.remove("dropdown-open"));
+      }
+    });
+  });
+</script>
+
+<script>
+  // 导航栏淡入淡出：window scroll 只绑一次（导航 persist，元素引用不变），
+  // 切页只重置滚动基准，避免每切一页多一个 scroll 监听
+  const navbarScrollState = (window.__ryuchanNavbarScroll ||= { lastScrollY: window.scrollY, ticking: false, handleScroll: null });
+  document.addEventListener("astro:page-load", () => {
+    navbarScrollState.lastScrollY = window.scrollY;
+    if (navbarScrollState.handleScroll) { navbarScrollState.handleScroll(); return; }
+    let ticking = false;
+    const SCROLL_THRESHOLD = 80; // 滚动阈值，需要滚动超过这个距离才触发隐藏/显示
+    const BANNER_HEIGHT = 150; // Banner 高度，超过后开始判断滚动方向
     const navbarDesktop = document.getElementById("navbar-desktop");
     const navbarMobile = document.getElementById("navbar-mobile");
-    const navbarBg = document.getElementById("navbar-bg");
-    const navItems = document.querySelectorAll(".nav-item");
 
     function handleScroll() {
       const currentScrollY = window.scrollY;
-      const isScrollingDown = currentScrollY > lastScrollY && currentScrollY > 50;
-      const isScrolledPastBanner = currentScrollY > 100; // 假设 Banner 高度至少 100px，或者根据实际情况调整
+      const scrollDelta = Math.abs(currentScrollY - navbarScrollState.lastScrollY);
+      
+      // 只有滚动距离超过阈值才处理，防止微小滚动导致的抖动
+      if (scrollDelta < 5) {
+        ticking = false;
+        return;
+      }
+
+      // 判断滚动方向：只有超过 Banner 高度后才开始隐藏导航栏
+      const isScrollingDown = currentScrollY > navbarScrollState.lastScrollY && currentScrollY > BANNER_HEIGHT;
+      const isScrollingUp = currentScrollY < navbarScrollState.lastScrollY;
 
       // 桌面端处理
       if (navbarDesktop) {
-        if (isScrollingDown) {
+        if (isScrollingDown && currentScrollY - navbarScrollState.lastScrollY > SCROLL_THRESHOLD) {
           navbarDesktop.classList.add("opacity-0", "pointer-events-none");
           navbarDesktop.classList.remove("opacity-100", "pointer-events-auto");
-        } else {
+        } else if (isScrollingUp) {
           navbarDesktop.classList.remove("opacity-0", "pointer-events-none");
           navbarDesktop.classList.add("opacity-100", "pointer-events-auto");
         }
@@ -198,29 +386,27 @@ const typedMenu = SITE_MENU as MenuItem[];
 
       // 移动端处理
       if (navbarMobile) {
-        if (isScrollingDown) {
+        if (isScrollingDown && currentScrollY - navbarScrollState.lastScrollY > SCROLL_THRESHOLD) {
           // 向下滑动隐藏：向上平移并透明
           navbarMobile.classList.add("-translate-y-32", "opacity-0", "pointer-events-none");
-        } else {
+        } else if (isScrollingUp) {
           // 向上滑动显示：恢复原位
           navbarMobile.classList.remove("-translate-y-32", "opacity-0", "pointer-events-none");
         }
       }
 
-      lastScrollY = currentScrollY;
+      navbarScrollState.lastScrollY = currentScrollY;
+      ticking = false;
     }
 
-    let ticking = false;
     window.addEventListener("scroll", () => {
       if (!ticking) {
-        window.requestAnimationFrame(() => {
-          handleScroll();
-          ticking = false;
-        });
         ticking = true;
+        window.requestAnimationFrame(handleScroll);
       }
-    });
+    }, { passive: true });
     
+    navbarScrollState.handleScroll = handleScroll;
     // 初始化执行一次以设置正确状态
     handleScroll();
   });

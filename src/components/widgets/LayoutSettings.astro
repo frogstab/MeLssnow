@@ -1,0 +1,58 @@
+---
+import { THEMES } from "@/lib/themes";
+import { Icon } from "astro-icon/components";
+import { SITE_LAYOUT } from "@config";
+
+// 布局按钮 + 面板：放在导航栏里（顶部/左侧栏/Dock 各一份），面板默认关闭。
+// 访客选择存 localStorage("ryuchan-layout")，未选过用配置默认值。
+const themes = THEMES;
+const { className = "btn btn-ghost btn-circle hover:bg-white/10 text-primary" } = Astro.props;
+---
+
+<div class="layout-settings">
+  <button type="button" class={className} data-layout-toggle title="外观" aria-label="外观设置">
+    <Icon name="material-symbols:dashboard-customize-outline-rounded" class="w-5 h-5" />
+  </button>
+  <div class="layout-panel" data-layout-panel hidden>
+    <h5>外观</h5>
+    <a href="/config" class="layout-config-link">
+      <Icon name="material-symbols:settings-outline" class="w-4 h-4" /> 站点配置
+    </a>
+    <div class="layout-lab layout-sec-desktop">导航位置</div>
+    <div class="layout-seg layout-sec-desktop">
+      <button type="button" data-navpos="top">上</button>
+      <button type="button" data-navpos="dock">下</button>
+      <button type="button" data-navpos="left">左</button>
+      <button type="button" data-navpos="right">右</button>
+    </div>
+    <div class="layout-lab layout-sec-desktop">文章卡片</div>
+    <div class="layout-seg layout-sec-desktop">
+      <button type="button" data-layout-key="posts" data-layout-value="magazine">杂志网格</button>
+      <button type="button" data-layout-key="posts" data-layout-value="magazine-list">杂志列表</button>
+      <button type="button" data-layout-key="posts" data-layout-value="grid">网格</button>
+      <button type="button" data-layout-key="posts" data-layout-value="list">列表</button>
+    </div>
+    <div class="layout-lab">Banner 模式</div>
+    <div class="layout-seg">
+      <button type="button" data-banner-seg="normal">Banner</button>
+      <button type="button" data-banner-seg="fullscreen">全屏</button>
+      <button type="button" data-banner-seg="background">背景</button>
+      <button type="button" data-banner-seg="hidden">隐藏</button>
+    </div>
+    <div class="layout-lab">主题色板</div>
+    <div class="layout-themes-wrap" data-themes-wrap>
+    <div class="layout-themes">
+      {themes.map((theme) => (
+        <button type="button" data-panel-theme={theme.name} title={theme.name} aria-label={theme.name}>
+          <span class="theme-swatch" data-theme={theme.name}><i class="bg-primary"></i><i class="bg-secondary"></i><i class="bg-accent"></i><i class="bg-neutral"></i></span>
+          <em>{theme.name}</em>
+        </button>
+      ))}
+    </div>
+    </div>
+    <button type="button" class="layout-reset" data-layout-reset>恢复站点默认</button>
+  </div>
+</div>
+
+
+

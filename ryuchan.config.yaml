@@ -1,4 +1,3 @@
-# RyuChan 站点配置（单仓版：直接编辑本文件，或用 /config 在线编辑）
 site:
   tab: MeLssnow
   title: MeLssnow
@@ -10,65 +9,62 @@ site:
   theme:
     light: cmyk
     dark: night
-    code: snazzy-light      # 代码块浅色主题（Shiki）
-    codeDark: aurora-x   # 代码块深色主题（Shiki），跟随站点明暗自动切换
-    # 首次访问默认模式：light / dark / system（跟随系统）；访客手动切换后以其选择为准
+    code: snazzy-light
+    codeDark: aurora-x
     default: system
   date_format: ddd MMM DD YYYY
   banner:
-    # 首次访问默认模式：normal / fullscreen / background / hidden；访客手动切换后以其选择为准
     defaultMode: normal
     enableRandom: true
     randomUrl: https://t.alcy.cc/ycy
     randomCount: 5
     height: 52vh
     images:
-    - https://tc.alcy.cc/q/20250908/b2d656670551cb9ea6eda7b46b6c8ec0.webp
+      - https://tc.alcy.cc/q/20250908/b2d656670551cb9ea6eda7b46b6c8ec0.webp
   layout:
-    # 首次访问默认布局；访客在导航栏「布局」面板切换后以其选择为准
-    navbar: rail        # rail 左侧栏（hover 展开）/ top 顶部胶囊 / dock 底部 Dock
-    posts: magazine-list  # magazine 杂志网格 / magazine-list 杂志列表 / grid 网格 / list 列表
-    autohide: false     # 侧边栏一直显示
-    railSide: left      # 侧边栏位置：left 左 / right 右
+    navbar: rail
+    posts: magazine-list
+    autohide: false
+    railSide: left
   menu:
-  - id: write
-    text: 写作
-    href: /write
-    svg: material-symbols:edit-square-outline-rounded
-    target: _self
-  - id: album
-    text: 相册
-    href: /album
-    svg: material-symbols:photo-library-outline-rounded
-    target: _self
-  - id: music
-    text: 音乐
-    href: /music
-    svg: material-symbols:music-note-rounded
-    target: _self
-  - id: project
-    text: 项目
-    href: /project
-    svg: material-symbols:code-blocks-outline
-    target: _self
-  - id: friend
-    text: 友人帐
-    href: /friend
-    svg: material-symbols:supervisor-account-outline-rounded
-    target: _self
+    - id: write
+      text: 写作
+      href: /write
+      svg: material-symbols:edit-square-outline-rounded
+      target: _self
+    - id: album
+      text: 相册
+      href: /album
+      svg: material-symbols:photo-library-outline-rounded
+      target: _self
+    - id: music
+      text: 音乐
+      href: /music
+      svg: material-symbols:music-note-rounded
+      target: _self
+    - id: project
+      text: 项目
+      href: /project
+      svg: material-symbols:code-blocks-outline
+      target: _self
+    - id: friend
+      text: 友人帐
+      href: /friend
+      svg: material-symbols:supervisor-account-outline-rounded
+      target: _self
   titleType: image
   pages:
     home:
       title: MeLsrain's Blog
-      subtitle: 欲买桂花同载酒，终不似，少年游！
-      typewriterApi: true   # 打字机句子走一言 API（诗词/文学短句）；false 用下面本地句子，API 失败也自动回退
-      typewriterMaxLength: 16  # API 句子最长字数
-      typewriterApiUrl: https://v1.hitokoto.cn/?c=i&c=d  # 一言 API 完整地址，可换成自己的接口（返回 JSON 含 hitokoto 字段）
+      subtitle: 🤔🤔🤔🤔🤔🤔🤔🤔
+      typewriterApi: true
+      typewriterMaxLength: 16
+      typewriterApiUrl: https://v1.hitokoto.cn/?c=i&c=d
       typewriterTexts:
-      - 🌸 欲买桂花同载酒，终不似，少年游！
-      - 🌸 花有重开日，人无再少年！
-      - 🌿 记录生活的点滴，分享美好的瞬间！
-      - 📚 纸上得来终觉浅，绝知此事要躬行！
+        - 🌸 欲买桂花同载酒，终不似，少年游！
+        - 🌸 花有重开日，人无再少年！
+        - 🌿 记录生活的点滴，分享美好的瞬间！
+        - 📚 纸上得来终觉浅，绝知此事要躬行！
     friend:
       title: 友人帐
       subtitle: 记录那些珍贵的友谊，分享彼此的故事
@@ -155,16 +151,16 @@ comments:
     loading: lazy
 weather:
   enable: true
-  city: 上海
-  latitude: 31.23
-  longitude: 121.47
+  city: 南京
+  latitude: 32.05
+  longitude: 118.79
 music:
   api: https://music.kobari.de5.net/api
   playlists:
-  - id: '2737736648'
-    name: LOFI☂
-    server: netease
-    type: id
+    - id: '2737736648'
+      name: LOFI☂
+      server: netease
+      type: id
 anime:
   bilibili:
     uid: ''

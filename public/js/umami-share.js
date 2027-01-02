@@ -3,6 +3,20 @@
   const cacheKeyPrefix = 'umami-share-cache-';
   const cacheTTL = 3600_000; // 1h
 
+  // Umami Cloud 把分享 API 迁到了 /analytics/us/api，统计接口还需要
+  // x-umami-share-context 请求头；自建 Umami 仍然使用 /api。
+  function resolveApi(baseUrl) {
+    const base = String(baseUrl || '').replace(/\/+$/, '');
+    let isCloud = false;
+    try {
+      isCloud = new URL(base).hostname === 'cloud.umami.is';
+    } catch {}
+    return {
+      apiBase: `${base}${isCloud ? '/analytics/us/api' : '/api'}`,
+      isCloud,
+    };
+  }
+
   async function fetchShareData(baseUrl, shareId) {
     const key = cacheKeyPrefix + shareId;
     const cached = localStorage.getItem(key);
@@ -18,9 +32,12 @@
       }
     }
     console.log('[Umami] Fetching new token for', shareId);
-    const res = await fetch(`${baseUrl}/api/share/${shareId}`);
+    const { apiBase, isCloud } = resolveApi(baseUrl);
+    const res = await fetch(`${apiBase}/share/${shareId}`, {
+      headers: isCloud ? { 'x-umami-share-context': '1' } : undefined,
+    });
     if (!res.ok) {
-      throw new Error('获取 Umami 分享信息失败');
+      throw new Error('获取 Umami 分享信息失败: ' + res.status);
     }
     const data = await res.json();
     localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), value: data }));
@@ -61,26 +78,30 @@
   global.fetchUmamiStats = async function (baseUrl, shareId, queryParams) {
     async function doFetch(isRetry = false) {
       const { websiteId, token } = await global.getUmamiShareData(baseUrl, shareId);
+      const { apiBase, isCloud } = resolveApi(baseUrl);
       const currentTimestamp = Date.now();
       
       // 构建参数，移除默认的 unit: 'hour'，只在 queryParams 没有指定时使用默认值
       const params = new URLSearchParams({
-        startAt: 0,
-        endAt: currentTimestamp,
+        startAt: '0',
+        endAt: String(currentTimestamp),
         // unit: 'hour', // 暂时移除，视情况而定
         timezone: 'Asia/Shanghai',
-        compare: false,
         ...queryParams
       });
+
+      // 新版 Umami Cloud 的 compare 只接受 prev / yoy，旧默认值 false 会返回 400
+      if (params.has('compare') && !['prev', 'yoy'].includes(params.get('compare'))) {
+        params.delete('compare');
+      }
       
-      const statsUrl = `${baseUrl}/api/websites/${websiteId}/stats?${params.toString()}`;
+      const statsUrl = `${apiBase}/websites/${websiteId}/stats?${params.toString()}`;
       console.log('[Umami] Fetching stats:', statsUrl);
+
+      const headers = { 'x-umami-share-token': token };
+      if (isCloud) headers['x-umami-share-context'] = '1';
       
-      const res = await fetch(statsUrl, {
-        headers: {
-          'x-umami-share-token': token
-        }
-      });
+      const res = await fetch(statsUrl, { headers });
 
       if (!res.ok) {
         if (res.status === 401 && !isRetry) {

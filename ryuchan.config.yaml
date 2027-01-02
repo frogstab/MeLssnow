@@ -126,7 +126,8 @@ github:
   encryptKey: ''
 umami:
   enable: true
-  baseUrl: https://cloud.umami.is
+  # 站内同域代理（vercel.json 转发到 Umami Cloud），国内网络无需直连 cloud.umami.is
+  baseUrl: /umami
   shareId: U3Wsgr2o14cisCnA
   websiteId: 98b02dac-c1b3-499e-ac4d-11ea365e5426
   timezone: Asia/Shanghai

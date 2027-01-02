@@ -5,12 +5,15 @@
 
   // Umami Cloud 把分享 API 迁到了 /analytics/us/api，统计接口还需要
   // x-umami-share-context 请求头；自建 Umami 仍然使用 /api。
+  // 以 / 开头的 baseUrl 表示走站内同域代理（如 /umami）访问 Umami Cloud，
+  // 由部署平台的 Rewrite 转发（见 vercel.json）。
   function resolveApi(baseUrl) {
     const base = String(baseUrl || '').replace(/\/+$/, '');
-    let isCloud = false;
+    let hostname = '';
     try {
-      isCloud = new URL(base).hostname === 'cloud.umami.is';
+      hostname = new URL(base, 'https://localhost').hostname;
     } catch {}
+    const isCloud = base.startsWith('/') || hostname === 'cloud.umami.is';
     return {
       apiBase: `${base}${isCloud ? '/analytics/us/api' : '/api'}`,
       isCloud,

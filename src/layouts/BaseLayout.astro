@@ -40,6 +40,11 @@ const {
 const defaultIsDark = SITE_THEME.default === "dark";
 const defaultThemeName = defaultIsDark ? SITE_THEME.dark : SITE_THEME.light;
 
+// 直连 Umami Cloud 时让脚本沿用其默认上报地址（gateway.umami.is）；
+// 使用站内同域代理（/umami）或自建 Umami 时，把上报地址也指向配置的 baseUrl。
+const isDirectUmamiCloud = /^https?:\/\/cloud\.umami\.is(?:\/|$)/i.test(umamiConfig.baseUrl);
+const umamiHostUrl = isDirectUmamiCloud ? undefined : umamiConfig.baseUrl;
+
 ---
 
 <!doctype html>
@@ -75,6 +80,7 @@ const defaultThemeName = defaultIsDark ? SITE_THEME.dark : SITE_THEME.light;
           defer
           src={`${umamiConfig.baseUrl}/script.js`}
           data-website-id={umamiConfig.websiteId}
+          data-host-url={umamiHostUrl}
         />
       )
     }
